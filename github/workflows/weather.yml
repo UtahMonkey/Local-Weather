@@ -1,0 +1,53 @@
+name: Render weather image
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # every 30 min, around the clock (the Kindle decides when to wake)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  render-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: kindle-weather
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          pip install pillow
+          sudo apt-get update
+          sudo apt-get install -y fonts-dejavu-core
+
+      - name: Render image
+        env:
+          LAT: ${{ secrets.WEATHER_LAT }}
+          LON: ${{ secrets.WEATHER_LON }}
+          TZ_NAME: America/New_York
+        run: python generate_weather.py --out site/weather.png
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: kindle-weather/site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
